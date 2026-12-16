@@ -1,0 +1,200 @@
+<html>
+  <head><title>Stars</title></head>
+  <body style="margin: 0; padding: 0;">
+    <canvas id="stars" />
+    <script type="text/javascript">
+function randomInt(min, max) { // min and max inclusive
+  return Math.floor(Math.random() * (max - min + 1) + min);
+}
+
+function randomPositiveOrNegativeOne() {
+  return Math.random() > 0.5 ? 1 : -1;
+}
+
+class OnePixelStar {
+  constructor(maxWidth, maxHeight) {
+    this.x = randomInt(0, maxWidth);
+    this.y = randomInt(0, maxHeight);
+    this.bornOn = performance.now();
+    this.liveFor = randomInt(250, 5000);
+  }
+
+  draw(canvasCtx) {
+    canvasCtx.fillStyle = 'white';
+    canvasCtx.fillRect(this.x, this.y, 1, 1);
+  }
+
+  lifecycle(now) {
+    if (now - this.bornOn > this.liveFor) {
+      return false;
+    }
+
+    return true;
+  }
+}
+
+class FadingOnePixelStar {
+  constructor(maxWidth, maxHeight) {
+    this.x = randomInt(0, maxWidth);
+    this.y = randomInt(0, maxHeight);
+    this.bornOn = performance.now();
+    this.liveFor = randomInt(1000, 6000);
+    this.shade = 255;
+  }
+
+  draw(canvasCtx) {
+    canvasCtx.fillStyle = `rgb(${this.shade},${this.shade},${this.shade})`;
+    canvasCtx.fillRect(this.x, this.y, 1, 1);
+  }
+
+  lifecycle(now) {
+    if (now - this.bornOn > this.liveFor) {
+      return false;
+    }
+
+    const t = Math.min((now - this.bornOn) / this.liveFor, 1); // 0..1 from bornOn to end
+    this.shade = Math.round(255 * (1 - t)); // 255..0
+
+    return true;
+  } 
+}
+
+class MovingOnePixelStar {
+  constructor(maxWidth, maxHeight) {
+    this.maxWidth = maxWidth;
+    this.maxHeight = maxHeight;
+    this.x = randomInt(0, maxWidth);
+    this.y = randomInt(0, maxHeight);
+    // px/s
+    this.speedX = randomInt(5, 80) * randomPositiveOrNegativeOne();
+    this.speedY = randomInt(5, 80) * randomPositiveOrNegativeOne();
+  }
+
+  draw(canvasCtx) {
+    canvasCtx.fillStyle = `white`;
+    canvasCtx.fillRect(this.x, this.y, 1, 1);
+  }
+
+  lifecycle(now, delta) {
+    if (this.x < 0 || this.x > this.maxWidth || this.y < 0 || this.y > this.maxHeight) {
+      return false;
+    }
+
+    this.x += this.speedX * (delta / 1000);
+    this.y += this.speedY * (delta / 1000);
+
+    return true;
+  }
+}
+
+class BiggerStar {
+  constructor(maxWidth, maxHeight) {
+    this.x = randomInt(3, maxWidth - 3);
+    this.y = randomInt(3, maxHeight - 3);
+    this.bornOn = performance.now();
+    this.liveFor = randomInt(2000, 8000);
+  }
+
+  draw(canvasCtx) {
+    // draw white 3x3 box, then remove the corner squares to get a + shape
+    canvasCtx.fillStyle = 'white';
+    canvasCtx.fillRect(this.x - 1, this.y - 1, 3, 3);
+    canvasCtx.fillStyle = 'black';
+    canvasCtx.fillRect(this.x - 1, this.y - 1, 1, 1);
+    canvasCtx.fillRect(this.x + 1, this.y - 1, 1, 1);
+    canvasCtx.fillRect(this.x - 1, this.y + 1, 1, 1);
+    canvasCtx.fillRect(this.x + 1, this.y + 1, 1, 1);
+  }
+
+  lifecycle(now) {
+    if (now - this.bornOn > this.liveFor) {
+      return false;
+    }
+
+    return true;
+  }
+}
+
+const canvas = document.getElementById('stars');
+const canvasCtx = canvas.getContext('2d');
+function setCanvasSize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+setCanvasSize();
+window.addEventListener('resize', setCanvasSize);
+
+let frames = 0;
+let previousTime = performance.now();
+function getFPS(now) {
+  frames++;
+  if (now - previousTime < 1000) {
+    return null;
+  }
+
+  const fps = (frames * 1000) / (now - previousTime);
+  frames = 0;
+  previousTime = now;
+  return fps.toFixed(1);
+}
+
+const stars = [];
+
+function birthNewStars(now) {
+  if (stars.length > 1000) {
+    return;
+  }
+
+  for (let i = 0; i < 20; i++) {
+    const chance = Math.random();
+    if (chance < 0.6) {
+      stars.push(new OnePixelStar(canvas.width, canvas.height));
+    } else if (chance < 0.94) {
+      stars.push(new FadingOnePixelStar(canvas.width, canvas.height));
+    } else if (chance < 0.995) {
+      stars.push(new BiggerStar(canvas.width, canvas.height));
+    } else {
+      stars.push(new MovingOnePixelStar(canvas.width, canvas.height));
+    }
+  }
+}
+
+let previousFPS = 0;
+let previousNow = performance.now();
+function render(now) {
+  const delta = now - previousNow;
+  previousNow = now;
+
+  canvasCtx.fillStyle = 'black';
+  canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+
+  let i = stars.length;
+  while (i--) {
+    if (stars[i].lifecycle(now, delta) === false) {
+      // star is no longer alive
+      stars.splice(i, 1);
+      continue;
+    }
+
+    stars[i].draw(canvasCtx);
+  }
+
+  birthNewStars(now);
+
+  // Draw FPS counter
+  let fps = getFPS(now);
+  if (fps === null) {
+    fps = previousFPS;
+  } else {
+    previousFPS = fps;
+  }
+  canvasCtx.fillStyle = 'white';
+  canvasCtx.font = '12px serif';
+  canvasCtx.fillText(previousFPS, 5, 12);
+
+  window.requestAnimationFrame(render);
+}
+window.requestAnimationFrame(render);
+    </script>
+  </body>
+</html>
